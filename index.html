@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHINOBI AUTH</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        body { background: #000; color: #00FF41; font-family: 'Consolas', monospace; text-align: center; padding: 20px; }
+        .container { max-width: 400px; margin: auto; border: 1px solid #FF003C; padding: 20px; border-radius: 10px; }
+        h1 { color: #FF003C; font-size: 24px; }
+        button { background: #FF003C; color: #fff; border: none; padding: 20px 40px; font-size: 20px; border-radius: 10px; cursor: pointer; width: 100%; margin-top: 20px; font-weight: bold; }
+        button:disabled { background: #333; color: #666; cursor: not-allowed; }
+        .status { margin-top: 20px; font-size: 14px; color: #888; }
+        .setup-msg { color: #FFB347; margin-bottom: 20px; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SHINOBI ACCESS</h1>
+        <div id="setup-view" style="display: none;">
+            <p class="setup-msg">新しいPCが検出されました。<br>このデバイスを登録しますか？</p>
+            <button onclick="register()">登録する</button>
+        </div>
+        <div id="auth-view">
+            <p>システムを解錠しますか？</p>
+            <button id="auth-btn" onclick="authenticate()">解錠許可</button>
+            <div id="status" class="status">待機中...</div>
+        </div>
+    </div>
+
+    <script>
+        // URLパラメータの解析 (例: ?host=xxxx.ngrok-free.app&key=ABC123)
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramHost = urlParams.get('host');
+        const paramKey = urlParams.get('key');
+
+        if (paramHost && paramKey) {
+            document.getElementById('setup-view').style.display = 'block';
+            document.getElementById('auth-view').style.display = 'none';
+        }
+
+        function register() {
+            localStorage.setItem('shinobi_pc_host', paramHost);
+            localStorage.setItem('shinobi_auth_key', paramKey);
+            alert('登録が完了しました。');
+            window.location.href = window.location.pathname; // パラメータを消す
+        }
+
+        async function authenticate() {
+            const host = localStorage.getItem('shinobi_pc_host');
+            const key = localStorage.getItem('shinobi_auth_key');
+            const status = document.getElementById('status');
+            const btn = document.getElementById('auth-btn');
+
+            if (!host || !key) {
+                status.innerText = "エラー: 先にQRコードから登録してください。";
+                status.style.color = "#FF003C";
+                return;
+            }
+
+            btn.disabled = true;
+            status.innerText = "通信中...";
+
+            // ホスト名にプロトコルを付与 (ngrok なら https, ローカルIPなら http を試行)
+            const protocol = host.includes('ngrok') ? 'https://' : 'http://';
+            const targetUrl = `${protocol}${host}${host.includes(':') ? '' : ':8080'}/api/auth`;
+
+            try {
+                // ローカルPCのサーバーへリクエスト
+                const res = await fetch(targetUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ key: key })
+                });
+
+                if (res.ok) {
+                    status.innerText = "認証成功！PCを確認してください。";
+                    status.style.color = "#00FF41";
+                } else {
+                    status.innerText = "認証拒否: キーが一致しません。";
+                    status.style.color = "#FF003C";
+                }
+            } catch (e) {
+                status.innerText = "接続失敗: PCが同じネットワークにいるか確認してください。";
+                status.style.color = "#FF003C";
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js');
+            });
+        }
+    </script>
+</body>
+</html>
